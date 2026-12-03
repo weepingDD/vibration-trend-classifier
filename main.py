@@ -1,167 +1,207 @@
-import json,math,os
+import json,os
+from math import log,exp
+I="insufficient_data"
+N="no_change"
 
-def q(xs,p):
-    s=sorted(xs)
-    if not s: return 0.0
-    pos=(len(s)-1)*p; lo=int(pos); hi=min(lo+1,len(s)-1)
-    return s[lo]+(s[hi]-s[lo])*(pos-lo)
+def q(x,p=.5):
+    s=sorted(x)
+    i=(len(s)-1)*p; a=int(i); b=min(a+1,len(s)-1)
+    return s[a]+(s[b]-s[a])*(i-a)
 
-def ft(vs,ts):
-    n=len(vs)
-    if n<8: return None
-    ys=sorted(math.log(v) for v in vs); bg=bk=0.0
-    for k in range(1,int(0.85*n)+1):
-        g=ys[k]-ys[k-1]
-        if g<=0.9 or ys[k-1]-ys[0]>math.log(12): continue
+def f(v):
+    n=len(v)
+    if n<8: return
+    y=sorted(map(log,v)); bg=bk=0
+    for k in range(1,int(.85*n)+1):
+        g=y[k]-y[k-1]
+        if g<=.9 or y[k-1]-y[0]>log(12): continue
         if g>bg: bg=g; bk=k
-    if not bk: return None
-    thr=math.exp((ys[bk-1]+ys[bk])/2.0)
+    if not bk: return
+    z=exp((y[bk-1]+y[bk])/2.)
     e=max(3,n//5); lf=hf=ll=hl=0
     for i in range(n):
-        hi=vs[i]>thr
-        if i<e:
-            if hi: hf+=1
-            else: lf+=1
-        if i>=n-e:
-            if hi: hl+=1
-            else: ll+=1
-    return None if min(lf,hf,ll,hl)>=2 else thr
+        h=v[i]>z
+        if i<e: hf+=h; lf+=1-h
+        if i>=n-e: hl+=h; ll+=1-h
+    return None if min(lf,hf,ll,hl)>=2 else z
 
-def rl(yc):
-    n=len(yc)
-    if n<24: return False
-    c1,c2=q(yc,0.25),q(yc,0.75)
-    if c2-c1<1e-9: return False
-    a=[0 if abs(y-c1)<=abs(y-c2) else 1 for y in yc]; c=[c1,c2]
+def r(y):
+    n=len(y)
+    if n<24: return 0
+    a,b=q(y,.25),q(y,.75)
+    if b-a<1e-9: return 0
+    c=[0 if abs(v-a)<=abs(v-b) else 1 for v in y]; d=[a,b]
     for _ in range(12):
-        g=[[yc[i] for i in range(n) if a[i]==k] for k in (0,1)]
-        if not g[0] or not g[1]: return False
-        c=[sum(x)/len(x) for x in g]; new=[0 if abs(y-c[0])<=abs(y-c[1]) else 1 for y in yc]
-        if new==a: break
-        a=new
-    sep=abs(c[1]-c[0])
-    if sep<0.25: return False
-    for k in (0,1):
-        grp=[yc[i] for i in range(n) if a[i]==k]
-        if q([abs(y-c[k]) for y in grp],0.5)*1.4826>0.5*sep: return False
+        g=[[a for a,z in zip(y,c) if z==k] for k in (0,1)]
+        if not g[0] or not g[1]: return 0
+        d=[sum(x)/len(x) for x in g]; e=[0 if abs(v-d[0])<=abs(v-d[1]) else 1 for v in y]
+        if e==c: break
+        c=e
+    s=abs(d[1]-d[0])
+    if s<.25: return 0
     e=max(3,n//5)
     for k in (0,1):
-        ea=[yc[i] for i in range(n) if a[i]==k and i<e]; la=[yc[i] for i in range(n) if a[i]==k and i>=n-e]
-        if len(ea)<2 or len(la)<2: return False
-        if abs(sum(ea)/len(ea)-sum(la)/len(la))>0.2: return False
-    return True
+        g=[[i,a] for i,a in enumerate(y) if c[i]==k]
+        if q([abs(a-d[k]) for _,a in g])*1.4826>.5*s: return 0
+        p=[a for i,a in g if i<e]; l=[a for i,a in g if i>=n-e]
+        if len(p)<2 or len(l)<2: return 0
+        if abs(sum(p)/len(p)-sum(l)/len(l))>.2: return 0
+    return 1
 
-def rc(ts,vs,active,clean):
-    yc=[math.log(vs[i]) for i in clean]; n=len(yc)
-    if n<15: return False
-    cut=max(10,n-8); base=q(yc[:cut],0.5); cnt=0
-    while cnt<n and yc[n-1-cnt]>base+0.6: cnt+=1
-    if cnt<2 or cnt>5: return False
-    pre=yc[:n-cnt]
-    if len(pre)<12: return False
-    third=max(4,len(pre)//3)
-    if abs(q(pre[-third:],0.5)-q(pre[:third],0.5))>0.3: return False
-    if max(pre)>base+0.8: return False
-    if yc[-1]<yc[n-cnt]-0.3: return False
-    fv=[math.log(vs[i]) for i in active]; fcut=max(10,len(fv)-8); fbase=q(fv[:fcut],0.5); fc=0
-    while fc<len(fv) and fv[len(fv)-1-fc]>fbase+0.6: fc+=1
-    if fc<2: return False
-    f=[ts[i] for i in active]
-    return (f[-1]-(f[len(f)-fc-1]+f[len(f)-fc])/2.0)<7.0
+def c(t,v,a,b):
+    y=[log(v[i]) for i in b]; n=len(y)
+    if n<15: return 0
+    u=max(10,n-8); z=q(y[:u]); k=0
+    while k<n and y[n-1-k]>z+.6: k+=1
+    if k<2 or k>5: return 0
+    p=y[:n-k]
+    if len(p)<12: return 0
+    d=max(4,len(p)//3)
+    if abs(q(p[-d:])-q(p[:d]))>.3: return 0
+    if max(p)>z+.8: return 0
+    if y[-1]<y[n-k]-.3: return 0
+    w=[log(v[i]) for i in a]; s=max(10,len(w)-8); z=q(w[:s]); h=0
+    while h<len(w) and w[len(w)-1-h]>z+.6: h+=1
+    if h<2: return 0
+    e=[t[i] for i in a]
+    return (e[-1]-(e[len(e)-h-1]+e[len(e)-h])/2.)<7.
 
-def dg(vs,active):
-    m=len(active)
-    if m<5: return active
-    out=[]
-    for pos,idx in enumerate(active):
-        x=vs[idx]
-        if pos==0: a,b=vs[active[1]],vs[active[2]]; k=4.0
-        elif pos==m-1: a,b=vs[active[-2]],vs[active[-3]]; k=4.0
-        else: a,b=vs[active[pos-1]],vs[active[pos+1]]; k=3.5
-        if (x>k*max(a,b) or x*k<min(a,b)) and max(a,b)<2.5*min(a,b): continue
-        out.append(idx)
-    return out if len(out)>=3 else active
+def g(v,a):
+    o=[]
+    for i,x in enumerate(a):
+        w=v[x]
+        x1,y1,k=(v[a[1]],v[a[2]],4.) if i==0 else (v[a[-2]],v[a[-3]],4.) if i==len(a)-1 else (v[a[i-1]],v[a[i+1]],3.5)
+        if (w>k*max(x1,y1) or w*k<min(x1,y1)) and max(x1,y1)<2.5*min(x1,y1): continue
+        o.append(x)
+    return o if len(o)>=3 else a
 
-def bs(sig,ms=6):
-    n=len(sig)
-    if n<2*ms+1: return None
-    total=sum(sig); prefix=0.0; bj=None; bsc=-1.0
-    for j in range(1,n):
-        prefix+=sig[j-1]
-        if j<ms or j>n-ms: continue
-        right=total-prefix; sc=prefix*prefix/j+right*right/(n-j)
-        if sc>bsc: bsc=sc; bj=j
-    return bj
+def b(s):
+    n=len(s)
+    if n<13: return
+    z=sum(s); p=0.; j=None; v=-1.
+    for k in range(1,n):
+        p+=s[k-1]
+        if k<6 or k>n-6: continue
+        rr=z-p; sc=p*p/k+rr*rr/(n-k)
+        if sc>v: v=sc; j=k
+    return j
 
-def do(ts,sig,base,amp):
-    n=len(sig); e=max(5,n//5); el=sig[:e]; med=q(el,0.5)
-    sd=q([abs(v-med) for v in el],0.5)*1.4826
-    det=None; nth=base+2.0*sd; ps=max(8,n//20)
-    for j in range(2,n-ps):
-        if all(sig[j+k]>=nth for k in range(ps)): det=(ts[j-1]+ts[j])/2.0; break
-    bth=base+0.12*amp; j12=None; bp=max(3,n//20)
-    for j in range(2,n-bp):
-        if all(sig[j+k]>=bth for k in range(bp)): j12=j; break
-    if j12 is None: return det if det is not None else ts[0]
-    gaps=[ts[i]-ts[i-1] for i in range(1,min(e,n))]; dt=q(gaps,0.5) if gaps else 1.0
-    if dt<=0: dt=1.0
-    b=min(n,j12+max(25,int(8.0/dt))); xs=ts[j12:b]; ys=sig[j12:b]; m=len(xs)
-    if m>=4:
-        mx=sum(xs)/m; my=sum(ys)/m; den=sum((x-mx)**2 for x in xs)
-        if den>0:
-            slope=sum((x-mx)*(y-my) for x,y in zip(xs,ys))/den
-            if slope>0:
-                ex=mx+(base-my)/slope; jx=min(range(n),key=lambda i:abs(ts[i]-ex))
-                if sig[jx]<=base+2.5*sd and (det is None or det-ex>3.0): return ex
-    return det if det is not None else (ts[j12-1]+ts[j12])/2.0
+def p(x,y):
+    n=len(x)
+    if n<2: return 0.
+    a=sum(x)/n; b=sum(y)/n; d=sum((z-a)**2 for z in x)
+    return sum((z-a)*(w-b) for z,w in zip(x,y))/d if d>0 else 0.
 
-def cf(ts,vs):
-    thr=ft(vs,ts); active=[i for i,v in enumerate(vs) if thr is None or v>thr]
-    if len(active)<15 or ts[active[-1]]-ts[active[0]]<14.0: return "insufficient_data",None
-    clean=dg(vs,active); tc=[ts[i] for i in clean]; yc=[math.log(vs[i]) for i in clean]; m=len(tc)
-    if m<8: return "insufficient_data",None
-    t0,span=tc[0],tc[-1]-tc[0]
-    if span<=0: return "insufficient_data",None
-    p=0.7 if q(yc,0.75)-q(yc,0.25)>math.log(2.2) else 0.5
-    w=9 if m>=9 else (m if m%2 else m-1); r=w//2
-    sig=[q(yc[max(0,i-r):min(m,i+r+1)],p) for i in range(m)]
-    early=[yc[i] for i in range(m) if tc[i]<=t0+0.2*span] or [yc[0]]
-    late=[yc[i] for i in range(m) if tc[i]>=t0+0.8*span] or [yc[-1]]
-    base=q(early,p); final=q(late,p); delta=final-base
-    if rl(yc): return "no_change",None
-    if rc(ts,vs,active,clean): return "insufficient_data",None
-    peak=max([yc[i] for i in range(m) if t0+0.15*span<tc[i]<t0+0.85*span] or yc); prom=peak-base
-    elev=[tc[i] for i in range(m) if yc[i]>=base+0.5*prom]
-    spike=(prom>=0.5 and delta>0.0 and delta<0.55*prom and final<peak-0.25 and len(elev)>=3 and elev[-1]-elev[0]>=2.0)
-    j=bs(sig); mid=(tc[j-1]+tc[j])/2.0 if j is not None else (t0+tc[-1])/2.0
-    if spike:
-        label="spike_recovery"; onset=mid
-    elif delta<0.10: return "no_change",None
+def d(t,s,u,w):
+    n=len(s); e=max(5,n//5); el=s[:e]; md=q(el)
+    sd=q([abs(v-md) for v in el])*1.4826
+    z=None; nth=u+2.*sd; ps=max(8,n//20)
+    for k in range(2,n-ps):
+        if all(s[k+j]>=nth for j in range(ps)): z=(t[k-1]+t[k])/2.; break
+    bth=u+.12*w; j=None; bp=max(3,n//20)
+    for k in range(2,n-bp):
+        if all(s[k+j]>=bth for j in range(bp)): j=k; break
+    if j is None: return z if z else t[0]
+    fall=z if z else (t[j-1]+t[j])/2.
+    gp=[t[k]-t[k-1] for k in range(1,e)]; dt=q(gp) if gp else 1.
+    if dt<=0: dt=1.
+    b=min(n,j+max(25,int(8./dt))); x=t[j:b]; y=s[j:b]; m=len(x)
+    if m<4: return fall
+    mx=sum(x)/m; my=sum(y)/m
+    sl=p(x,y)
+    if sl<=0: return fall
+    ex=mx+(u-my)/sl; k=min(range(n),key=lambda i:abs(t[i]-ex))
+    if s[k]>u+2.5*sd or (z and z-ex<=3.): return fall
+    x2=t[b:b+(b-j)]; y2=s[b:b+(b-j)]
+    s2=p(x2,y2)
+    if len(x2)>=4 and s2<.7*sl:
+        bd=u+3.*sd; h=j-1
+        while h>0 and s[h]>bd: h-=1
+        ex=max(ex,t[h])
+    return ex
+
+def h(y):
+    n=len(y)
+    if n<14: return n
+    u=q(y[:max(6,n//5)])
+    k=min(8,max(4,n//3))
+    seg=y[-k:]
+    pk=seg.index(max(seg))
+    if pk==len(seg)-1: return n
+    aft=seg[pk:]
+    if len(aft)<3 or len(aft)>6: return n
+    dec=sum(aft[i]<aft[i-1]-.04 for i in range(1,len(aft)))
+    if dec<len(aft)-2: return n
+    if seg[pk]<u+.35 or aft[-1]>u+.30: return n
+    return n-len(aft)
+
+def k(y,l,n):
+    L=len(y)
+    for i in range(max(1,L-n)):
+        if min(y[i:i+n])>=l: return i
+    return
+
+def m(t,y,u,w,i):
+    L=len(y); el=y[:max(5,L//6)]; md=q(el)
+    sd=q([abs(v-md) for v in el])*1.4826
+    bd=u+max(1.5*sd,.05*w)
+    while i>0 and y[i]>bd: i-=1
+    nx=t[i+1] if i+1<L else t[i]
+    return t[i]+.10*(nx-t[i])
+
+def n(t,y,u,w,i):
+    a=k(y,u+.20*w,5); b=k(y,u+.80*w,3)
+    if None not in (a,b) and b-a>=5: return m(t,y,u,w,a)
+    gp=t[i]-t[i-1]; md=q([t[j]-t[j-1] for j in range(1,len(t))])
+    if md<=0: md=1.
+    if gp>5.*md: return t[i-1]+.10*gp
+    return (t[i-1]+t[i])/2.
+
+def w(t,v):
+    z=f(v); a=[i for i,x in enumerate(v) if z is None or x>z]
+    if len(a)<15 or t[a[-1]]-t[a[0]]<14.: return I,None
+    cl=g(v,a); e=h([log(v[i]) for i in cl])
+    if 0<e<len(cl): cl=cl[:e]
+    tc=[t[i] for i in cl]; y=[log(v[i]) for i in cl]; m=len(tc)
+    if m<8: return I,None
+    t0,sp=tc[0],tc[-1]-tc[0]
+    if sp<=0: return I,None
+    pv=.7 if q(y,.75)-q(y,.25)>log(2.2) else .5
+    rr=4 if m>=9 else (m-1)//2
+    sg=[q(y[max(0,i-rr):i+rr+1],pv) for i in range(m)]
+    el=[z for z,a in zip(y,tc) if a<=t0+.2*sp] or [y[0]]
+    lt=[z for z,a in zip(y,tc) if a>=t0+.8*sp] or [y[-1]]
+    base=q(el,pv); fin=q(lt,pv); dl=fin-base
+    if r(y): return N,None
+    if c(t,v,a,cl): return I,None
+    pk=max([z for z,a in zip(y,tc) if t0+.15*sp<a<t0+.85*sp] or y); pr=pk-base
+    ev=[a for a,z in zip(tc,y) if z>=base+.5*pr]
+    sk=(pr>=.5 and dl>0. and dl<.55*pr and fin<pk-.25 and (fin-base)<.42*pr and len(ev)>=3 and ev[-1]-ev[0]>=2.)
+    j=b(sg); mid=(tc[j-1]+tc[j])/2. if j else (t0+tc[-1])/2.
+    if sk:
+        la="spike_recovery"; on=mid
+    elif dl<.10: return N,None
     else:
-        tail=[(tc[i],sig[i]) for i in range(m) if tc[i]>=t0+0.75*span]; slope=0.0
-        if len(tail)>=4:
-            mx=sum(a for a,_ in tail)/len(tail); my=sum(b for _,b in tail)/len(tail); den=sum((a-mx)**2 for a,_ in tail)
-            if den>0: slope=sum((a-mx)*(b-my) for a,b in tail)/den
-        nb=8; levels=[]
-        for b in range(nb):
-            sel=[sig[i] for i in range(m) if t0+b*span/nb<=tc[i]<t0+(b+1)*span/nb]
-            if len(sel)>=2: levels.append(q(sel,0.5))
-        diffs=[b-a for a,b in zip(levels,levels[1:])]; biggest=max(diffs) if diffs else delta
-        if (delta>=0.25 and biggest<0.65*delta and sum(d>0 for d in diffs)>=2) or slope>0.012:
-            label="sustained_rise"; onset=do(tc,sig,base,delta)
+        tl=[(a,z) for a,z in zip(tc,sg) if a>=t0+.75*sp]
+        sl=p([a for a,_ in tl],[z for _,z in tl]) if len(tl)>=4 else 0.
+        ls=[q(s) for k in range(8) for s in [[a for a,z in zip(sg,tc) if t0+k*sp/8<=z<t0+(k+1)*sp/8]] if len(s)>1]
+        df=[z-x for x,z in zip(ls,ls[1:])]; big=max(df) if df else dl
+        if (dl>=.25 and big<.65*dl and sum(x>0 for x in df)>=2) or sl>.012:
+            la="sustained_rise"; on=d(tc,sg,base,dl)
         else:
-            label="step_stable"; onset=mid
-    pre=[ts[i] for i in active if ts[i]<onset]; post=[ts[i] for i in active if ts[i]>=onset]
-    if len(pre)<6 or len(post)<7 or pre[-1]-pre[0]<10.0 or post[-1]-post[0]<14.0: return "insufficient_data",None
-    return label,onset
+            la="step_stable"
+            on=n(tc,y,base,dl,j) if j else mid
+    pre=[t[i] for i in a if t[i]<on]; post=[t[i] for i in a if t[i]>=on]
+    if len(pre)<6 or len(post)<7 or pre[-1]-pre[0]<10. or post[-1]-post[0]<14.: return I,None
+    return la,on
 
-def main():
-    ind=os.environ.get("MAKEFUN_INPUT_DIR","/input"); outd=os.environ.get("MAKEFUN_OUTPUT_DIR","/output")
-    os.makedirs(outd,exist_ok=True)
-    for name in sorted(os.listdir(ind)):
-        if not name.endswith(".in"): continue
-        with open(os.path.join(ind,name)) as fh: data=json.loads(fh.readline())
-        label,onset=cf(data["timestamps"],data["values"])
-        with open(os.path.join(outd,name[:-3]+".out"),"w") as fh: fh.write(json.dumps({"label":label,"onset_time":onset},separators=(",", ":"))+"\n")
+def M():
+    i=os.environ.get("MAKEFUN_INPUT_DIR","/input"); o=os.environ.get("MAKEFUN_OUTPUT_DIR","/output")
+    os.makedirs(o,exist_ok=True)
+    for fn in sorted(os.listdir(i)):
+        if fn[-3:]!=".in": continue
+        with open(i+"/"+fn) as fd: dd=json.loads(fd.readline())
+        la,on=w(dd["timestamps"],dd["values"])
+        with open(o+"/"+fn[:-3]+".out","w") as fd: fd.write('{"label":"'+la+'","onset_time":'+json.dumps(on)+'}\n')
 
-if __name__=="__main__": main()
+if __name__=="__main__": M()
